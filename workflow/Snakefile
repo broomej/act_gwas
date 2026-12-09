@@ -9,7 +9,7 @@ QC_OUTDIR = config["act"]["outdir"]["sample_variant_qc"]
 
 # Upstream inter-module inputs
 PLINK_PFX = f"{CONVERT_VCF_OUTDIR}/results/act_imputed"
-PCAIR_B = f"{RELATEDNESS_OUTDIR}/results/2_relatedness_ancestry/pcair_b.rds"
+PCAIR_FINAL = f"{RELATEDNESS_OUTDIR}/results/final/pcair.rds"
 SAMPLE_METRICS = f"{QC_OUTDIR}/results/sample_metrics_imputed.rds"
 
 GWAS_OUT_PFX=f"{OUTDIR}/results/act_bps"
@@ -17,14 +17,14 @@ rule all:
     input:
         f"{OUTDIR}/results/gwas_id_mapped.assoc.linear",
         f"{OUTDIR}/results/gwas_id_mapped.assoc.linear.adjusted",
-        f"{OUTDIR}/results/id_mapped.frq",
+        f"{OUTDIR}/results/variant/af.tsv",
 
 FAM_FILE=f"{OUTDIR}/results/formatted.fam"
 COVAR_FILE=f"{OUTDIR}/results/formatted.covar"
 rule make_pheno_fam_covar:
     container: config["images"]["shiny_verse"]
     input:
-        pcair=PCAIR_B,
+        pcair=PCAIR_FINAL,
         bps="/container/act/act_bps.txt",
         fam=f"{PLINK_PFX}.fam",
         xwalk="/container/act/ACT_ID_xwalk.csv",
@@ -55,30 +55,6 @@ use rule gwas from np_gwas_module as gwas_np with:
         gwas_output_pfx=GWAS_OUT_PFX,
         additional_args=f"--exclude {VAR_EXCL}"
 
-FREQ_PFX=f"{OUTDIR}/temp/gwas"
-rule plink_freq:
-    container: config["images"]["plink"]
-    input:
-        bed=f"{PLINK_PFX}.bed",
-        bim=f"{PLINK_PFX}.bim",
-        fam=FAM_FILE,
-    output:
-        temp(f"{FREQ_PFX}.frq"),
-    log: f"{OUTDIR}/logs/plink_freq.log"
-    params:
-        out_pfx=FREQ_PFX,
-    shell:
-        """
-        outdir=$(dirname {output})
-        mkdir -p $outdir
-        plink --freq \
-            --bed {input.bed} \
-            --bim {input.bim} \
-            --fam {input.fam} \
-            --out {params.out_pfx}
-        mv {params.out_pfx}.log {log}
-        """
-
 rule change_ids:
     input: f"{GWAS_OUT_PFX}.assoc.linear",
     output: f"{OUTDIR}/results/gwas_id_mapped.assoc.linear",
@@ -91,8 +67,21 @@ rule change_ids_adjust:
     log: f"{OUTDIR}/logs/change_ids_adjust.log"
     script: "scripts/change_ids.R"
 
-rule change_freq_ids:
-    input: f"{FREQ_PFX}.frq",
-    output: f"{OUTDIR}/results/id_mapped.frq",
-    log: f"{OUTDIR}/logs/change_freq_ids.log"
-    script: "scripts/change_ids.R"
+AF_CONFIG = {
+    "outdir": OUTDIR,
+    "bed": f"{PLINK_PFX}.bed",
+    "bim": f"{PLINK_PFX}.bim",
+    "fam": FAM_FILE,
+    "covar": COVAR_FILE,
+    "assoc": f"{GWAS_OUT_PFX}.assoc.linear",
+    "covar_names": config["params"]["gwas"]["covar_names"],
+    "missing_pheno": config["params"]["gwas"]["missing_pheno"],
+    "model": "linear",
+    "r_image": config["images"]["shiny_verse"],
+    "plink_image": config["images"]["plink"],
+}
+
+module allele_frequency:
+    snakefile: github("broomej/serpent", "workflow/allele_frequency.smk", tag=config["versions"]["serpent"])
+    config: AF_CONFIG
+use rule * from allele_frequency as af_*
