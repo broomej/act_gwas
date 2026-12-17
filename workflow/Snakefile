@@ -40,6 +40,8 @@ rule make_pheno_fam_covar:
 
 VAR_EXCL=f"{QC_OUTDIR}/results/gwas_snp_exclude.txt"
 use rule gwas from np_gwas_module as gwas_np with:
+    resources:
+        mem="32GB"
     container: config["images"]["plink"]
     input:
         bed=f"{PLINK_PFX}.bed",
@@ -56,12 +58,16 @@ use rule gwas from np_gwas_module as gwas_np with:
         additional_args=f"--exclude {VAR_EXCL}"
 
 rule change_ids:
+    resources:
+        mem="6GB"
     input: f"{GWAS_OUT_PFX}.assoc.linear",
     output: f"{OUTDIR}/results/gwas_id_mapped.assoc.linear",
     log: f"{OUTDIR}/logs/change_ids.log"
     script: "scripts/change_ids.R"
 
 rule change_ids_adjust:
+    resources:
+        mem="4GB"
     input: f"{GWAS_OUT_PFX}.assoc.linear.adjusted",
     output: f"{OUTDIR}/results/gwas_id_mapped.assoc.linear.adjusted",
     log: f"{OUTDIR}/logs/change_ids_adjust.log"
