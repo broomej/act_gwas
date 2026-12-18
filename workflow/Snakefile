@@ -85,6 +85,11 @@ AF_CONFIG = {
     "model": "linear",
     "r_image": config["images"]["shiny_verse"],
     "plink_image": config["images"]["plink"],
+    "resources": {
+        "prepare_af": {"mem": "20GB"},
+        "count_af": {"mem": "5GB"},
+        "align_af": {"mem": "32GB"},
+    },
 }
 
 module allele_frequency:
